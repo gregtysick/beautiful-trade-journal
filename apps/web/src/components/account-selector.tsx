@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FlaskConical, Settings2, WalletCards } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "./ui/select";
 import { postJson, useApi } from "@/lib/use-api";
+import { rememberAccounts } from "@/lib/remembered-accounts";
 
 interface AccountOption {
   id: string;
@@ -33,6 +34,7 @@ export function AccountSelector() {
 
   function selectAccount(id: string) {
     const next = new URLSearchParams(params.toString());
+    rememberAccounts(id === "all" ? null : id);
     if (id === "all") next.delete("accounts");
     else next.set("accounts", id);
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });

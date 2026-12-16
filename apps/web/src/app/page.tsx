@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  rememberedAccounts,
+  rememberAccounts,
+  validateRememberedAccounts,
+} from "@/lib/remembered-accounts";
 import type {
   CalendarMonth,
   DayStats,
@@ -94,7 +100,48 @@ export default function DashboardPage() {
 
 function Dashboard() {
   const { query } = useFilters();
-  const { data, loading, error, refresh } = useApi<StatsPayload>(`/api/stats?${query}`);
+  const router = useRouter();
+  const params = useSearchParams();
+  const [ready, setReady] = useState(false);
+  const accounts = useApi<{ accounts: { id: string; archivedAt: string | null }[] }>(
+    ready || params.has("accounts") ? null : "/api/accounts?summary=1",
+  );
+
+  useEffect(() => {
+    if (ready) return;
+    // Explicit deep links win; never replace them with a stored preference.
+    if (params.has("accounts")) {
+      setReady(true);
+      return;
+    }
+    const saved = rememberedAccounts();
+    if (!saved || accounts.error) {
+      setReady(true);
+      return;
+    }
+    if (!accounts.data) return;
+    const valid = validateRememberedAccounts(saved, accounts.data.accounts);
+    if (!valid) {
+      rememberAccounts(null);
+      setReady(true);
+      return;
+    }
+    const next = new URLSearchParams(params.toString());
+    next.set("accounts", valid);
+    router.replace(`/?${next.toString()}`, { scroll: false });
+  }, [ready, params, accounts.data, accounts.error, router]);
+
+  const { data, loading, error, refresh } = useApi<StatsPayload>(
+    ready ? `/api/stats?${query}` : null,
+  );
+
+  // Avoid briefly displaying combined P&L before the saved scope resolves.
+  if (!ready)
+    return (
+      <div role="status" className="p-4 text-sm text-muted-foreground">
+        Loading dashboard preferences…
+      </div>
+    );
 
   return (
     <>
